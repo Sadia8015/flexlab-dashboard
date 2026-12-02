@@ -17,21 +17,29 @@ FILES = {
 }
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)
 def load_csv(filename: str) -> pd.DataFrame:
   path = DATA_DIR / filename
   if not path.exists():
     return pd.DataFrame()
-  df = pd.read_csv(path)
+  df = pd.read_csv(path, low_memory=False)
   df.columns = [str(c).strip() for c in df.columns]
 
   for col in df.columns:
     if col.lower() not in {"date/time", "datetime", "timestamp", "time"}:
+      if pd.api.types.is_numeric_dtype(df[col]):
+        continue
       cleaned = (
           df[col]
           .astype(str)
           .str.strip()
-          .replace({"None": None, "none": None, "": None, "nan": None})
+          .replace({
+              "None": None,
+              "none": None,
+              "": None,
+              "nan": None,
+              "NaN": None,
+          })
       )
       num = pd.to_numeric(cleaned, errors="coerce")
       if num.notna().sum() > 0:
@@ -117,21 +125,32 @@ else:
         else numeric_cols[: min(3, len(numeric_cols))]
     )
 
-    selected_cols = st.multiselect(
-        "Select signals to plot",
-        options=numeric_cols,
-        default=default_cols,
-    )
+    c_sel, c_step = st.columns([3, 1])
+    with c_sel:
+      selected_cols = st.multiselect(
+          "Select signals to plot",
+          options=numeric_cols,
+          default=default_cols,
+      )
+    with c_step:
+      step = st.selectbox(
+          "Plot sampling",
+          options=[1, 5, 10, 20],
+          index=1 if len(df) > 10000 else 0,
+          format_func=lambda x: "All points" if x == 1 else f"Every {x}th row",
+      )
 
     if selected_cols:
+      plot_df = df.iloc[::step] if step > 1 else df
+      x_vals = plot_df[time_col].astype(str).str.strip()
+
       fig = go.Figure()
       for c in selected_cols:
-        valid = df[[time_col, c]].dropna()
+        valid_mask = plot_df[c].notna()
         fig.add_scatter(
-            x=valid[time_col].astype(str).str.strip(),
-            y=valid[c],
-            mode="lines+markers",
-            marker={"size": 4},
+            x=x_vals[valid_mask],
+            y=plot_df.loc[valid_mask, c],
+            mode="lines",
             name=c,
         )
       fig.update_layout(
