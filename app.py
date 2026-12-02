@@ -62,7 +62,7 @@ st.caption(
     " (Li & Hong, 2025)"
 )
 
-# 1. Data Files Status (As-Is)
+# 1. Data Files Status
 st.subheader("Data Files Status")
 cols = st.columns(len(FILES))
 for col, (label, fname) in zip(cols, FILES.items()):
@@ -77,9 +77,13 @@ for col, (label, fname) in zip(cols, FILES.items()):
 
 st.divider()
 
-# 2. Dataset Explorer & Key Metrics (As-Is + Extended Stats)
+# 2. Dataset Explorer & Key Metrics
 st.subheader("Dataset Explorer & Key Metrics")
-selected_dataset = st.selectbox("Select Dataset", options=list(FILES.keys()))
+selected_dataset = st.selectbox(
+    "Select Dataset",
+    options=list(FILES.keys()),
+    key="dataset_selector",
+)
 df = load_csv(FILES[selected_dataset])
 
 if df.empty:
@@ -92,7 +96,6 @@ else:
       if c != time_col and pd.api.types.is_numeric_dtype(df[c])
   ]
 
-  # Top KPI row based on active numeric columns
   k1, k2, k3, k4 = st.columns(4)
   k1.metric("Total Rows", f"{len(df):,}")
   k2.metric("Numeric Signals", f"{len(numeric_cols)}")
@@ -116,11 +119,9 @@ else:
     k3.metric("Mean", "No numeric data")
     k4.metric("Max", "No numeric data")
 
-  # Preview table
   with st.expander("Preview First 20 Rows", expanded=True):
     st.dataframe(df.head(20), use_container_width=True)
 
-  # Time Series Plot
   if numeric_cols:
     active_cols = [
         c for c in numeric_cols if (df[c].dropna().abs() > 0).sum() > 0
@@ -135,6 +136,7 @@ else:
         "Select signals to plot",
         options=numeric_cols,
         default=default_cols,
+        key=f"plot_cols_{selected_dataset}",
     )
 
     if selected_cols:
@@ -157,7 +159,6 @@ else:
       )
       st.plotly_chart(fig, use_container_width=True)
 
-      # New Point A: Selected Signals Summary Table
       st.markdown("#### Selected Signals Summary")
       stats_rows = []
       for c in selected_cols:
@@ -165,21 +166,27 @@ else:
         stats_rows.append({
             "Signal": c,
             "Valid Points": int(col_series.count()),
-            "Mean": round(float(col_series.mean()), 2)
-            if not col_series.empty
-            else None,
-            "Min": round(float(col_series.min()), 2)
-            if not col_series.empty
-            else None,
-            "Max": round(float(col_series.max()), 2)
-            if not col_series.empty
-            else None,
+            "Mean": (
+                round(float(col_series.mean()), 2)
+                if not col_series.empty
+                else None
+            ),
+            "Min": (
+                round(float(col_series.min()), 2)
+                if not col_series.empty
+                else None
+            ),
+            "Max": (
+                round(float(col_series.max()), 2)
+                if not col_series.empty
+                else None
+            ),
         })
       st.dataframe(pd.DataFrame(stats_rows), use_container_width=True)
   else:
     st.info("Is dataset mein abhi plot karne ke liye numeric columns nahi mile.")
 
-# New Point B: Zone A vs Zone B Comparison (Paper Two-Zone XR Cell Analysis)
+# 3. Zone A vs Zone B Comparison (DS5 Cell A vs Cell B)
 cell_a = load_csv(FILES["DS5 Cell A"])
 cell_b = load_csv(FILES["DS5 Cell B"])
 
@@ -206,12 +213,18 @@ if not cell_a.empty and not cell_b.empty:
     metric_choice = st.selectbox(
         "Select common signal to compare Zone A vs Zone B",
         options=common_metrics,
+        key="zone_comp_metric",
     )
     col_a = map_a[metric_choice]
     col_b = map_b[metric_choice]
 
     s_a = cell_a[col_a].dropna()
     s_b = cell_b[col_b].dropna()
+
+    st.caption(
+        f"Comparing exact columns: **{col_a}** (Zone A) vs **{col_b}** (Zone"
+        " B)"
+    )
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Zone A Mean", f"{s_a.mean():.2f}" if not s_a.empty else "N/A")
@@ -252,19 +265,20 @@ if not cell_a.empty and not cell_b.empty:
     )
     st.plotly_chart(comp_fig, use_container_width=True)
 
-# New Point C: Digital Twin Scope & Paper Alignment Notes
+# 4. Digital Twin Architecture & Paper Alignment Notes
 st.divider()
 with st.expander("Digital Twin Architecture & Paper Alignment (Li & Hong, 2025)"):
   st.write(
-      "- **Physical Twin Scope:** FLEXLAB XR Cell (12.8 x 9.1 x 3.7 m, 3.7 m"
-      " height) with side-by-side **Zone A** and **Zone B** and onsite DER"
-      " / sensor data streams[cite: 10, 16, 22, 27, 28].\n"
+      "- **Physical Twin Scope:** FLEXLAB XR Cell (12.8 x 9.1 x 3.7 m) with"
+      " adjacent **Zone A** and **Zone B** and onsite DER / building sensor"
+      " data streams[cite: 10, 16, 22, 27, 28].\n"
       "- **Current Prototype Role:** Web-based visualization & analytics"
       " dashboard exploring DER simulation (`flexlab_der.csv`), zone operational"
       " states (`ds5-cella-state.csv`, `ds5-cellb-state.csv`), external"
-      " conditions (`ds5-external.csv`), and setpoints (`ds5-setpoints.csv`)[cite: 16, 21, 22, 27, 28].\n"
+      " conditions (`ds5-external.csv`), and setpoints (`ds5-setpoints.csv`)"
+      "[cite: 16, 21, 22, 27, 28].\n"
       "- **Full Paper Architecture Reference:** Paper integrates EnergyPlus"
-      " models (converted to FMU via EnergyPlusToFMU), Gymnasium (`PyFMI`),"
-      " InfluxDB, and Django/WebSockets for scenario & KPI evaluation"
-      " (Baseline, DERs, Power Outage)[cite: 23, 24, 25, 26, 27]."
+      " models (via FMU), Gymnasium (`PyFMI`), InfluxDB, and Django/WebSockets"
+      " for scenario & KPI analysis (Baseline, DERs, Power Outage)"
+      "[cite: 23, 24, 25, 26, 27]."
   )
