@@ -42,6 +42,34 @@ def load_csv(filename: str) -> pd.DataFrame:
   return df
 
 
+@st.cache_data(show_spinner=False)
+def get_column_meta(filename: str) -> tuple[str, list[str], list[str]]:
+  df = load_csv(filename)
+  if df.empty:
+    return "", [], []
+
+  time_col = None
+  for candidate in df.columns:
+    if any(
+        k in candidate.lower()
+        for k in ["date/time", "datetime", "time", "timestamp"]
+    ):
+      time_col = candidate
+      break
+  if time_col is None:
+    time_col = df.columns[0]
+
+  numeric_cols = [
+      c
+      for c in df.columns
+      if c != time_col and pd.api.types.is_numeric_dtype(df[c])
+  ]
+  active_cols = [
+      c for c in numeric_cols if (df[c].dropna().abs() > 0).sum() > 0
+  ]
+  return time_col, numeric_cols, active_cols
+
+
 st.title("FLEXLAB XR Cell Digital Twin Dashboard")
 st.caption("FLEXLAB XR Cell (12.8 x 9.1 x 3.7 m) — Zone A & Zone B Digital Twin")
 
@@ -61,34 +89,17 @@ st.divider()
 
 st.subheader("Dataset Explorer & Key Metrics")
 selected_dataset = st.selectbox("Select Dataset", options=list(FILES.keys()))
-df = load_csv(FILES[selected_dataset])
+fname = FILES[selected_dataset]
+df = load_csv(fname)
 
 if df.empty:
-  st.warning(f"Missing file: {FILES[selected_dataset]}")
+  st.warning(f"Missing file: {fname}")
 else:
-  st.caption(
-      f"Active file: `{FILES[selected_dataset]}` — Total columns:"
-      f" **{len(df.columns)}**"
-  )
+  st.caption(f"Active file: `{fname}` — Total columns: **{len(df.columns)}**")
   with st.expander("View Actual Column Names", expanded=False):
     st.code(", ".join(df.columns.tolist()), language=None)
 
-  time_col = None
-  for candidate in df.columns:
-    if any(
-        k in candidate.lower()
-        for k in ["date/time", "datetime", "time", "timestamp"]
-    ):
-      time_col = candidate
-      break
-  if time_col is None:
-    time_col = df.columns[0]
-
-  numeric_cols = [
-      c
-      for c in df.columns
-      if c != time_col and pd.api.types.is_numeric_dtype(df[c])
-  ]
+  time_col, numeric_cols, active_cols = get_column_meta(fname)
 
   k1, k2, k3, k4 = st.columns(4)
   k1.metric("Total Rows", f"{len(df):,}")
@@ -117,14 +128,12 @@ else:
     st.dataframe(df.head(20), use_container_width=True)
 
   if numeric_cols:
-    active_cols = [
-        c for c in numeric_cols if (df[c].dropna().abs() > 0).sum() > 0
-    ]
     default_cols = (
         active_cols[:3]
         if active_cols
         else numeric_cols[: min(3, len(numeric_cols))]
     )
+    default_step_idx = 2 if len(df) > 10000 else (1 if len(df) > 3000 else 0)
 
     c_sel, c_step = st.columns([3, 1])
     with c_sel:
@@ -137,22 +146,25 @@ else:
       step = st.selectbox(
           "Plot sampling",
           options=[1, 5, 10, 20],
-          index=1 if len(df) > 10000 else 0,
+          index=default_step_idx,
           format_func=lambda x: "All points" if x == 1 else f"Every {x}th row",
       )
 
     if selected_cols:
       plot_df = df.iloc[::step] if step > 1 else df
       x_vals = plot_df[time_col].astype(str).str.strip()
+      trace_cls = go.Scattergl if len(plot_df) > 3000 else go.Scatter
 
       fig = go.Figure()
       for c in selected_cols:
         valid_mask = plot_df[c].notna()
-        fig.add_scatter(
-            x=x_vals[valid_mask],
-            y=plot_df.loc[valid_mask, c],
-            mode="lines",
-            name=c,
+        fig.add_trace(
+            trace_cls(
+                x=x_vals[valid_mask],
+                y=plot_df.loc[valid_mask, c],
+                mode="lines",
+                name=c,
+            )
         )
       fig.update_layout(
           height=440,
