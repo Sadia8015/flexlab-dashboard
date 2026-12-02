@@ -16,30 +16,31 @@ FILES = {
     "DS5 Setpoints": "ds5-setpoints.csv",
 }
 
+MISSING_TOKENS = {"None", "none", "NONE", "", "nan", "NaN", "NAN", "null", "NULL"}
 
-@st.cache_data(show_spinner="Loading CSV data...")
+
+@st.cache_data(show_spinner="Loading & cleaning dataset...")
 def load_csv(filename: str) -> pd.DataFrame:
   path = DATA_DIR / filename
   if not path.exists():
     return pd.DataFrame()
-  df = pd.read_csv(path)
+
+  df = pd.read_csv(path, low_memory=False)
   df.columns = [str(c).strip() for c in df.columns]
 
   for col in df.columns:
-    if col.lower() not in {"date/time", "datetime", "timestamp", "time"}:
-      cleaned = (
-          df[col]
-          .astype(str)
-          .str.strip()
-          .replace({
-              "None": None,
-              "none": None,
-              "": None,
-              "nan": None,
-              "NaN": None,
-          })
-      )
-      num = pd.to_numeric(cleaned, errors="coerce")
+    if col.lower() in {"date/time", "datetime", "timestamp", "time"}:
+      parsed_dt = pd.to_datetime(df[col], errors="coerce")
+      if parsed_dt.notna().sum() > len(df) * 0.5:
+        df[col] = parsed_dt
+      else:
+        df[col] = df[col].astype(str).str.strip()
+    else:
+      if pd.api.types.is_numeric_dtype(df[col]):
+        continue
+      s = df[col].astype(str).str.strip()
+      s = s.where(~s.isin(MISSING_TOKENS), other=None)
+      num = pd.to_numeric(s, errors="coerce")
       if num.notna().sum() > 0:
         df[col] = num
 
@@ -145,7 +146,7 @@ else:
       for c in selected_cols:
         valid = df[[time_col, c]].dropna()
         fig.add_scatter(
-            x=valid[time_col].astype(str).str.strip(),
+            x=valid[time_col],
             y=valid[c],
             mode="lines+markers",
             marker={"size": 4},
@@ -247,13 +248,13 @@ if not cell_a.empty and not cell_b.empty:
     valid_a = cell_a[[t_a, col_a]].dropna()
     valid_b = cell_b[[t_b, col_b]].dropna()
     comp_fig.add_scatter(
-        x=valid_a[t_a].astype(str).str.strip(),
+        x=valid_a[t_a],
         y=valid_a[col_a],
         mode="lines",
         name=f"Zone A ({col_a})",
     )
     comp_fig.add_scatter(
-        x=valid_b[t_b].astype(str).str.strip(),
+        x=valid_b[t_b],
         y=valid_b[col_b],
         mode="lines",
         name=f"Zone B ({col_b})",
