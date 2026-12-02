@@ -33,13 +33,7 @@ def load_csv(filename: str) -> pd.DataFrame:
           df[col]
           .astype(str)
           .str.strip()
-          .replace({
-              "None": None,
-              "none": None,
-              "": None,
-              "nan": None,
-              "NaN": None,
-          })
+          .replace({"None": None, "none": None, "": None, "nan": None})
       )
       num = pd.to_numeric(cleaned, errors="coerce")
       if num.notna().sum() > 0:
@@ -72,6 +66,13 @@ df = load_csv(FILES[selected_dataset])
 if df.empty:
   st.warning(f"Missing file: {FILES[selected_dataset]}")
 else:
+  st.caption(
+      f"Active file: `{FILES[selected_dataset]}` — Total columns:"
+      f" **{len(df.columns)}**"
+  )
+  with st.expander("View Actual Column Names", expanded=False):
+    st.code(", ".join(df.columns.tolist()), language=None)
+
   time_col = None
   for candidate in df.columns:
     if any(
