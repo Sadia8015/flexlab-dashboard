@@ -62,7 +62,7 @@ if der_path.exists():
   time_col = "Date/Time" if "Date/Time" in der.columns else der.columns[0]
   numeric_cols = [
       c
-      for c in df.columns
+      for c in der.columns
       if c != time_col and pd.api.types.is_numeric_dtype(der[c])
   ]
   if numeric_cols:
