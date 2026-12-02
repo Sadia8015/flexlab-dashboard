@@ -5,7 +5,7 @@ import streamlit as st
 
 st.set_page_config(page_title="FLEXLAB XR Cell Digital Twin", layout="wide")
 
-DATA_DIR = Path(__file__).resolve().parent / "data"
+DATA_DIR = Path(__file__).resolve().parent
 
 FILES = {
     "DER Simulation": "flexlab_der.csv",
