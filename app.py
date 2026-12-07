@@ -298,17 +298,22 @@ def explorer():
 
         date_range = None
         if time_col:
-            tmin = df[time_col].min().to_pydatetime()
-            tmax = df[time_col].max().to_pydatetime()
-            if tmin < tmax:
-                date_range = st.slider(
+            # NOTE: st.slider with datetimes crashes for dates the browser
+            # cannot represent exactly (e.g. year < 1684). A select_slider
+            # over row positions works for any date.
+            times = df[time_col]
+            if len(times) > 1 and times.iloc[0] < times.iloc[-1]:
+                pos = np.unique(
+                    np.linspace(0, len(times) - 1, min(len(times), 300)).astype(int)
+                )
+                a, b = st.select_slider(
                     "Time window",
-                    min_value=tmin,
-                    max_value=tmax,
-                    value=(tmin, tmax),
-                    format="YYYY-MM-DD HH:mm",
+                    options=list(range(len(pos))),
+                    value=(0, len(pos) - 1),
+                    format_func=lambda i: f"{times.iloc[pos[i]]:%Y-%m-%d %H:%M}",
                     key=f"window_{selected}",
                 )
+                date_range = (times.iloc[pos[a]], times.iloc[pos[b]])
 
         if not chosen:
             st.info("Select at least one signal to see the graph.")
